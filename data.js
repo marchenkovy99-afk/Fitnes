@@ -35,3 +35,46 @@ export const SEED = {
     ]}
   }
 };
+
+export const NEW_LIBRARY_EXERCISES = [
+  {
+    id: 'hip-adduction',
+    name: 'Сведение ног в тренажёре',
+    body: ['Бёдра'],
+    description: 'Упражнение на приводящие мышцы внутренней поверхности бёдер.',
+    tile: 12,
+    cover: '',
+    sets: '2',
+    reps: '12–15'
+  },
+  {
+    id: 'rope-pushdown',
+    name: 'Разгибание рук на блоке (косичка)',
+    body: ['Трицепс'],
+    description: 'Разгибание рук на верхнем блоке с канатной рукоятью.',
+    tile: 13,
+    cover: '',
+    sets: '2',
+    reps: '10–12'
+  },
+  {
+    id: 'bulgarian-split-squat',
+    name: 'Болгарские выпады',
+    body: ['Ноги', 'Ягодицы'],
+    description: 'Выпад с опорой задней ноги на скамью. Повторения указаны на каждую ногу.',
+    tile: 14,
+    cover: '',
+    sets: '2',
+    reps: '10 на ногу'
+  },
+  {
+    id: 'back-extension',
+    name: 'Гиперэкстензия',
+    body: ['Спина', 'Ягодицы', 'Бёдра'],
+    description: 'Разгибание корпуса на наклонной скамье для гиперэкстензии.',
+    tile: 15,
+    cover: '',
+    sets: '2',
+    reps: '12'
+  }
+];

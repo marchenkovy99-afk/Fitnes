@@ -1,6 +1,6 @@
-import {initialState,STORAGE_KEY,restoreState,persist,localDate,getStatus,setStatus,getWeight,setWeight,getNote,setNote,NOTE_LIMIT,completeWorkout,removeCompletion,saveExercise,saveWorkout,validCover} from './model.js?v=6';
+import {initialState,STORAGE_KEY,restoreState,persist,localDate,getStatus,setStatus,getWeight,setWeight,getNote,setNote,NOTE_LIMIT,completeWorkout,removeCompletion,saveExercise,saveWorkout,validCover} from './model.js?v=7';
 import {calendarView,historyView} from './calendar.js?v=6';
-import {workoutDraft,readWorkoutForm,workoutEditorView} from './workout-editor.js?v=6';
+import {workoutDraft,readWorkoutForm,workoutEditorView,findExercises,workoutItemFromLibrary,exercisePickerRow} from './workout-editor.js?v=7';
 import {setAppearance,getAppearance} from './theme.js?v=6';
 
 const paths={up:'m6 15 6-6 6 6',down:'m6 9 6 6 6-6',cloud:'M6 18h12a4 4 0 0 0 0-8 6 6 0 0 0-11-2 5 5 0 0 0-1 10',calendar:'M3 5h18v16H3zM7 3v4M17 3v4M3 10h18M7 14h2M15 14h2M7 18h2',plus:'M12 5v14M5 12h14',check:'m5 12 4 4L19 6',x:'m6 6 12 12M18 6 6 18',back:'m15 18-6-6 6-6',chevron:'m9 6 6 6-6 6',edit:'m16 3 5 5M4 20l4-1L21 6l-4-4L4 15v5Z',image:'M3 3h18v18H3zM3 17l6-6 4 4 3-3 5 5M8 7h.01',link:'m10 13 4-4M8 15l-2 2a3 3 0 0 1-4-4l4-4a3 3 0 0 1 4 0m4 0 2-2a3 3 0 0 1 4 4l-4 4a3 3 0 0 1-4 0',dumbbell:'M7 12h10M5 7v10M19 7v10M2 9v6M22 9v6',library:'M4 5h7l2 3h7v13H4zM4 5V2h5',clock:'M12 8v4l3 2M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0',search:'M21 21l-5-5M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0',download:'M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5',reset:'M3 10a9 9 0 1 1 1 8M3 4v6h6'};
@@ -49,6 +49,9 @@ function currentPlan(id){return state.plans[state.selectedPlan].items.some(x=>x.
 function cover(exercise,size='thumb'){
   if(exercise.cover&&validCover(exercise.cover))return `<span class="cover ${size}"><img src="${esc(exercise.cover)}" alt="" loading="lazy" referrerpolicy="no-referrer"></span>`;
   if(Number.isInteger(exercise.tile)&&exercise.tile>=0&&exercise.tile<12){const t=exercise.tile;return `<span class="cover sprite ${size}" style="background-position:${(t%4)*100/3}% ${Math.floor(t/4)*50}%" aria-hidden="true"></span>`;}
+  if(Number.isInteger(exercise.tile)&&exercise.tile>=12&&exercise.tile<=15){
+    return `<span class="cover ${size}"><img src="./assets/exercise-${exercise.tile}.webp" alt="" loading="lazy"></span>`;
+  }
   return `<span class="cover placeholder ${size}" aria-hidden="true">${icon('image')}</span>`;
 }
 const statusNames={pending:'Не отмечено',done:'Выполнено',skipped:'Пропущено'};
@@ -72,11 +75,38 @@ function renderTraining(){
   const done=items.filter(i=>getStatus(state,date,p,i.exerciseId)==='done').length;
   const completed=Boolean(state.history?.[`${date}:${p}`]);
   const dateLabel=new Intl.DateTimeFormat('ru-RU',{weekday:'short',day:'numeric',month:'long'}).format(new Date(`${date}T12:00:00`));
-  app.innerHTML=`<main class="screen training-screen" id="main">${alertHTML()}<header><div class="brandbar">${brand()}<a class="icon-button plain cloud-shortcut" href="#/cloud" aria-label="Облачная синхронизация" title="${esc(cloud?.status.text||'Облачная синхронизация')}">${icon('cloud')}<span class="sync-dot ${esc(cloud?.status.kind||'local')}"></span></a></div><p class="date-label">${esc(dateLabel)}</p><div class="title-row"><h1 tabindex="-1">Тренировка</h1><a class="new-workout" href="#/workout/new">${icon('plus')} Новая</a></div>${planPicker()}<div class="plan-meta"><span>${esc(plan.focus||plan.name)}${p==='A'||p==='B'?' · 45–60 мин':''}</span><a href="#/workout/${encodeURIComponent(p)}">Состав ${icon('edit')}</a></div>${items.length?`<div class="progress-label"><strong>${done} из ${items.length} выполнено</strong></div><div class="progress" role="progressbar" aria-label="Выполнено упражнений" aria-valuemin="0" aria-valuemax="${items.length}" aria-valuenow="${done}"><span style="width:${done/items.length*100}%"></span></div>`:''}</header>${items.length?`${sessionNote('Разминка','5–7 мин на дорожке')}<div class="exercise-list">${items.map(item=>{const e=state.exercises[item.exerciseId],status=getStatus(state,date,p,e.id);return `<article data-exercise-id="${esc(e.id)}" class="exercise-row ${status==='done'?'is-done':''}"><a class="exercise-link" href="#/exercise/${encodeURIComponent(e.id)}">${cover(e)}<div class="row-content"><h2 class="exercise-name">${esc(e.name)}</h2><p class="prescription">${dose(item)}</p>${item.optional?'<span class="optional-label">По самочувствию</span>':''}${status==='skipped'?'<span class="skip-label">Пропущено</span>':''}</div></a>${statusButtons(e.id,p)}<label class="weight-field"><span class="sr-only">Вес, кг</span><input class="weight-input" type="text" inputmode="decimal" maxlength="8" data-weight-id="${esc(e.id)}" data-weight-plan="${esc(p)}" value="${esc(String(getWeight(state,date,p,e.id)).replace('.',','))}" placeholder="Вес" aria-label="Вес в килограммах: ${esc(e.name)}"><span aria-hidden="true">кг</span></label><div class="exercise-note">${noteButton(date,p,e.id)}</div></article>`;}).join('')}</div><a class="add-exercise-link" href="#/new">${icon('plus')} Новое упражнение</a><section class="workout-note" aria-label="Заметка к тренировке"><h2>Заметка к тренировке</h2>${noteButton(date,p)}</section><div class="after-list">${sessionNote('После тренировки','5–10 минут ходьбы · по желанию')}<p class="hint">Отдых: 90–120 сек после сложных упражнений, 60–90 сек после остальных.</p>${completed?`<a class="text-link" href="#/history/${encodeURIComponent(`${date}:${p}`)}">Посмотреть результаты в календаре ${icon('chevron')}</a>`:''}<button class="quiet" data-action="reset">${icon('reset')} Снять отметки за сегодня</button></div>`:`<section class="empty-workout"><span>${icon('dumbbell')}</span><h2>${esc(plan.name)}</h2><p>Добавьте упражнения из библиотеки или создайте своё.</p><a class="button primary wide" href="#/workout/${encodeURIComponent(p)}">Выбрать упражнения</a><a class="button secondary wide" href="#/new">Создать упражнение</a></section>`}</main>${items.length?`<div class="training-dock"><button class="complete-workout ${completed?'completed':''}" data-action="complete-workout" role="checkbox" aria-checked="${completed}">${completed?icon('check'):''}<span>${completed?'Тренировка выполнена':'Завершить тренировку'}</span></button></div>`:''}${nav('training')}`;
+  app.innerHTML=`<main class="screen training-screen" id="main">${alertHTML()}<header><div class="brandbar">${brand()}<a class="icon-button plain cloud-shortcut" href="#/cloud" aria-label="Облачная синхронизация" title="${esc(cloud?.status.text||'Облачная синхронизация')}">${icon('cloud')}<span class="sync-dot ${esc(cloud?.status.kind||'local')}"></span></a></div><p class="date-label">${esc(dateLabel)}</p><div class="title-row"><h1 tabindex="-1">Тренировка</h1><a class="new-workout" href="#/workout/new">${icon('plus')} Новая</a></div>${planPicker()}<div class="plan-meta"><span>${esc(plan.focus||plan.name)}${p==='A'||p==='B'?' · 45–60 мин':''}</span><a href="#/workout/${encodeURIComponent(p)}">Состав ${icon('edit')}</a></div>${items.length?`<div class="progress-label"><strong>${done} из ${items.length} выполнено</strong></div><div class="progress" role="progressbar" aria-label="Выполнено упражнений" aria-valuemin="0" aria-valuemax="${items.length}" aria-valuenow="${done}"><span style="width:${done/items.length*100}%"></span></div>`:''}</header>${items.length?`${sessionNote('Разминка','5–7 мин на дорожке')}<div class="exercise-list">${items.map(item=>{const e=state.exercises[item.exerciseId],status=getStatus(state,date,p,e.id);return `<article data-exercise-id="${esc(e.id)}" class="exercise-row ${status==='done'?'is-done':''}"><a class="exercise-link" href="#/exercise/${encodeURIComponent(e.id)}">${cover(e)}<div class="row-content"><h2 class="exercise-name">${esc(e.name)}</h2><p class="prescription">${dose(item)}</p>${item.optional?'<span class="optional-label">По самочувствию</span>':''}${status==='skipped'?'<span class="skip-label">Пропущено</span>':''}</div></a>${statusButtons(e.id,p)}<label class="weight-field"><span class="sr-only">Вес, кг</span><input class="weight-input" type="text" inputmode="decimal" maxlength="8" data-weight-id="${esc(e.id)}" data-weight-plan="${esc(p)}" value="${esc(String(getWeight(state,date,p,e.id)).replace('.',','))}" placeholder="Вес" aria-label="Вес в килограммах: ${esc(e.name)}"><span aria-hidden="true">кг</span></label><div class="exercise-note">${noteButton(date,p,e.id)}</div></article>`;}).join('')}</div><a class="add-exercise-link" href="#/add-exercise">${icon('plus')} Добавить упражнение</a><section class="workout-note" aria-label="Заметка к тренировке"><h2>Заметка к тренировке</h2>${noteButton(date,p)}</section><div class="after-list">${sessionNote('После тренировки','5–10 минут ходьбы · по желанию')}<p class="hint">Отдых: 90–120 сек после сложных упражнений, 60–90 сек после остальных.</p>${completed?`<a class="text-link" href="#/history/${encodeURIComponent(`${date}:${p}`)}">Посмотреть результаты в календаре ${icon('chevron')}</a>`:''}<button class="quiet" data-action="reset">${icon('reset')} Снять отметки за сегодня</button></div>`:`<section class="empty-workout"><span>${icon('dumbbell')}</span><h2>${esc(plan.name)}</h2><p>Добавьте упражнения из библиотеки или создайте своё.</p><a class="button primary wide" href="#/add-exercise">Выбрать упражнения</a><a class="button secondary wide" href="#/new">Создать упражнение</a></section>`}</main>${items.length?`<div class="training-dock"><button class="complete-workout ${completed?'completed':''}" data-action="complete-workout" role="checkbox" aria-checked="${completed}">${completed?icon('check'):''}<span>${completed?'Тренировка выполнена':'Завершить тренировку'}</span></button></div>`:''}${nav('training')}`;
 }
 function dose(item){if(!item?.sets&&!item?.reps)return '';return `${esc(item.sets||'—')} × ${esc(item.reps||'—')}`;}
+function exercisePickerResults(query=''){
+  const plan=state.selectedPlan;
+  const included=new Set(state.plans[plan].items.map(item=>item.exerciseId));
+  const exercises=findExercises(state,query).filter(exercise=>!included.has(exercise.id));
+  if(exercises.length){
+    return exercises.map(exercise=>exercisePickerRow(exercise,{esc,icon,cover},{action:'add-to-workout',plan})).join('');
+  }
+  const message=included.size===Object.keys(state.exercises).length
+    ?'Все упражнения из библиотеки уже в этой тренировке.'
+    :'Подходящих упражнений нет. Попробуйте изменить запрос.';
+  return `<p class="selection-empty">${message}</p>`;
+}
+function renderExercisePicker(){
+  const query=app.querySelector('#add-exercise-search')?.value||'';
+  app.innerHTML=`<main class="screen" id="main">
+    <header class="topbar"><a class="back" href="#/training" aria-label="Назад к тренировке">${icon('back')} Назад</a></header>
+    ${alertHTML()}
+    <h1 tabindex="-1">Добавить упражнение</h1>
+    <p class="page-intro">${esc(state.plans[state.selectedPlan].name)}</p>
+    <a class="button secondary wide" href="#/new">${icon('plus')} Создать упражнение</a>
+    <label class="search-wrap">
+      <span class="sr-only">Поиск по библиотеке</span>${icon('search')}
+      <input id="add-exercise-search" type="search" placeholder="Название или область тела" value="${esc(query)}">
+    </label>
+    <div id="add-exercise-results">${exercisePickerResults(query)}</div>
+  </main>`;
+}
 function renderLibrary(){
-  const exercises=Object.values(state.exercises),filtered=exercises.filter(e=>`${e.name} ${e.body.join(' ')}`.toLocaleLowerCase('ru').includes(search.toLocaleLowerCase('ru')));
+  const exercises=Object.values(state.exercises),filtered=findExercises(state,search);
   app.innerHTML=`<main class="screen"><header class="title-row"><h1 tabindex="-1">Упражнения</h1><a class="icon-button primary" href="#/new" aria-label="Создать упражнение">${icon('plus')}</a></header>${alertHTML()}<label class="search-wrap" style="display:block">${icon('search')}<input id="search" type="text" placeholder="Название или область тела" aria-label="Поиск упражнений" value="${esc(search)}"></label><p class="library-count">${filtered.length} из ${exercises.length} упражнений</p><div class="exercise-list">${filtered.map((e,i)=>`<article class="exercise-row library-row"><span class="number">${String(i+1).padStart(2,'0')}</span><a class="exercise-link" href="#/exercise/${encodeURIComponent(e.id)}">${cover(e)}<div class="row-content"><h2 class="exercise-name">${esc(e.name)}</h2><p class="body-line">${esc(e.body.join(' · '))}</p><p class="body-line">${Object.keys(state.plans).filter(p=>state.plans[p].items.some(x=>x.exerciseId===e.id)).map(p=>esc(state.plans[p].name)).join(' · ')}</p></div></a><a class="icon-button" href="#/exercise/${encodeURIComponent(e.id)}" aria-label="Открыть: ${esc(e.name)}">${icon('chevron')}</a></article>`).join('')||'<div class="empty"><h2>Ничего не найдено</h2><p>Попробуйте другое название или область тела.</p></div>'}</div><a class="cloud-entry" href="#/cloud">${icon('cloud')}<span><strong>Облачная синхронизация</strong><small id="sync-badge">${esc(cloud?.status.text||'Войти и подключить')}</small></span>${icon('chevron')}</a><section class="appearance-settings"><h2>Оформление</h2><div class="theme-switch" role="group" aria-label="Тема приложения">${[['auto','Как на телефоне'],['light','Светлая'],['dark','Тёмная']].map(([value,label])=>`<button data-action="appearance" data-value="${value}" aria-pressed="${getAppearance()===value}">${label}</button>`).join('')}</div></section><div class="library-bottom"><button class="quiet" data-action="export">${icon('download')} Скачать копию данных</button><button class="quiet" data-action="import">Восстановить копию</button><input class="file-input" id="import-file" type="file" accept=".json,application/json"></div><p class="subtle-note">Без входа данные сохраняются в этом браузере. Обложки иллюстративные; техника и нагрузка определяются вашей программой.</p></main>${nav('library')}`;
 }
 function renderDetail(id){
@@ -110,8 +140,9 @@ function notFound(){app.innerHTML=`<main class="screen empty"><h1>Не найд�
 function render({keepFocus=false}={}){
   const active=keepFocus?document.activeElement:null,key=active?.dataset?.action,id=active?.dataset?.id,value=active?.dataset?.value,plan=active?.dataset?.plan;
   const parts=location.hash.slice(2).split('/'),view=parts[0]||'training';
-  if(view==='workout'){origin='training';renderWorkout(parts[1]==='new'?'':decodeURIComponent(parts[1]||''));}else if(view==='training'){origin='training';renderTraining();}else if(view==='library'){origin='library';renderLibrary();}else if(view==='cloud'){app.innerHTML=cloud?cloud.view(esc,icon):'<main class="screen"><h1>Облако</h1><p>Загрузка подключения…</p></main>';}else if(view==='calendar'){app.innerHTML=calendarView(state,calendarMonth,calendarSelected,{esc,icon,nav,cover,dose});}else if(view==='history'){const key=decodeURIComponent(parts[1]||'');const record=state.history?.[key];if(record){calendarSelected=record.date;calendarMonth=new Date(`${record.date.slice(0,7)}-01T12:00:00`);app.innerHTML=historyView(record,{esc,icon,nav,cover,statusLine,dose});}else notFound();}else if(view==='exercise'){renderDetail(decodeURIComponent(parts[1]||''));}else if(view==='new'||view==='edit'){renderForm(view==='edit'?decodeURIComponent(parts[1]||''):null);}else notFound();
-  document.title=`Fitness · ${view==='workout'?'Программа тренировки':view==='cloud'?'Облачная синхронизация':view==='calendar'?'Календарь':view==='history'?'История тренировки':view==='library'?'Упражнения':view==='new'?'Новое упражнение':'Тренировка'}`;
+  if(view==='add-exercise'){origin='training';renderExercisePicker();}
+  else if(view==='workout'){origin='training';renderWorkout(parts[1]==='new'?'':decodeURIComponent(parts[1]||''));}else if(view==='training'){origin='training';renderTraining();}else if(view==='library'){origin='library';renderLibrary();}else if(view==='cloud'){app.innerHTML=cloud?cloud.view(esc,icon):'<main class="screen"><h1>Облако</h1><p>Загрузка подключения…</p></main>';}else if(view==='calendar'){app.innerHTML=calendarView(state,calendarMonth,calendarSelected,{esc,icon,nav,cover,dose});}else if(view==='history'){const key=decodeURIComponent(parts[1]||'');const record=state.history?.[key];if(record){calendarSelected=record.date;calendarMonth=new Date(`${record.date.slice(0,7)}-01T12:00:00`);app.innerHTML=historyView(record,{esc,icon,nav,cover,statusLine,dose});}else notFound();}else if(view==='exercise'){renderDetail(decodeURIComponent(parts[1]||''));}else if(view==='new'||view==='edit'){renderForm(view==='edit'?decodeURIComponent(parts[1]||''):null);}else notFound();
+  document.title=`Fitness · ${view==='add-exercise'?'Добавить упражнение':view==='workout'?'Программа тренировки':view==='cloud'?'Облачная синхронизация':view==='calendar'?'Календарь':view==='history'?'История тренировки':view==='library'?'Упражнения':view==='new'?'Новое упражнение':'Тренировка'}`;
   if(key){[...app.querySelectorAll('[data-action]')].find(x=>x.dataset.action===key&&x.dataset.id===id&&x.dataset.value===value&&x.dataset.plan===plan)?.focus({preventScroll:true});}
 }
 function addTag(){readFields();const el=document.querySelector('#new-tag'),value=el.value.trim();if(!value)return;if(formState.body.length>=8){toast('Можно добавить до 8 областей тела');return;}if(!formState.body.includes(value))formState.body.push(value);writeDraft();renderForm(formState.id||null);document.querySelector('#new-tag')?.focus();}
@@ -160,9 +191,20 @@ app.addEventListener('click',event=>{
     const id=button.dataset.id,index=workoutFormState.items.findIndex(i=>i.exerciseId===id);
     if(a==='workout-toggle'){
       if(index>=0)workoutFormState.items.splice(index,1);
-      else if(state.exercises[id]){const previous=Object.values(state.plans).flatMap(p=>p.items).find(i=>i.exerciseId===id);workoutFormState.items.push({exerciseId:id,sets:previous?.sets||'3',reps:previous?.reps||'10–12',optional:Boolean(previous?.optional)});}
+      else if(Object.hasOwn(state.exercises,id))workoutFormState.items.push(workoutItemFromLibrary(state,id));
     }else{const next=index+Number(button.dataset.step);if(index>=0&&next>=0&&next<workoutFormState.items.length)[workoutFormState.items[index],workoutFormState.items[next]]=[workoutFormState.items[next],workoutFormState.items[index]];}
     writeWorkoutDraft();renderWorkout(workoutFormState.id);
+  }
+  if(a==='add-to-workout'){
+    const {plan,id}=button.dataset;
+    if(plan!==state.selectedPlan||!Object.hasOwn(state.exercises,id)){renderExercisePicker();return;}
+    const workout=state.plans[plan];
+    if(workout.items.some(item=>item.exerciseId===id)){renderExercisePicker();return;}
+    workout.items.push(workoutItemFromLibrary(state,id));
+    const saved=persistState();
+    location.replace('#/training');
+    if(saved)toast('Упражнение добавлено');
+    return;
   }
   if(a==='plan'){state.selectedPlan=button.dataset.plan;persistState();render({keepFocus:true});}
   if(a==='status'){
@@ -209,6 +251,10 @@ app.addEventListener('input',event=>{
     const input=event.target;
     try{setWeight(state,date,input.dataset.weightPlan,input.dataset.weightId,input.value);input.setCustomValidity('');persistState();}
     catch(error){input.setCustomValidity(error.message);}
+    return;
+  }
+  if(event.target.id==='add-exercise-search'){
+    app.querySelector('#add-exercise-results').innerHTML=exercisePickerResults(event.target.value);
     return;
   }
   if(event.target.id==='search'){const pos=event.target.selectionStart;search=event.target.value;renderLibrary();const f=document.querySelector('#search');f.focus();f.setSelectionRange(pos,pos);return;}
@@ -266,7 +312,7 @@ render();
 animateScreenEntry();
 
 // Load cloud support separately so local training remains usable if the network fails.
-import('./cloud.js?v=6').then(({startCloud})=>{
+import('./cloud.js?v=7').then(({startCloud})=>{
   cloud=startCloud({storage,getState:()=>state,applyRemote:incoming=>{
     state=incoming;if(storage)persist(storage,state);
     const editing=document.activeElement?.matches('input,textarea,select')||document.querySelector('#exercise-form,#workout-form,dialog[open]');

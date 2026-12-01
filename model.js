@@ -1,6 +1,19 @@
-import {SEED} from './data.js';
+import {SEED,NEW_LIBRARY_EXERCISES} from './data.js?v=7';
 export const STORAGE_KEY='fitness.v1';
-export function initialState(){return {...structuredClone(SEED),weights:{},history:{},notes:{}};}
+function addLibraryExercises(exercises){
+  const normalizeName=name=>name.toLocaleLowerCase('ru').replaceAll('ё','е').replace(/[^а-яa-z0-9]+/g,' ').trim();
+  const names=new Set(Object.values(exercises).map(exercise=>normalizeName(exercise.name)));
+  for(const {sets,reps,...exercise} of NEW_LIBRARY_EXERCISES){
+    if(!Object.hasOwn(exercises,exercise.id)&&!names.has(normalizeName(exercise.name))){
+      exercises[exercise.id]=structuredClone(exercise);
+    }
+  }
+}
+export function initialState(){
+  const state={...structuredClone(SEED),weights:{},history:{},notes:{}};
+  addLibraryExercises(state.exercises);
+  return state;
+}
 export function localDate(date=new Date()){
   return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;
 }
@@ -128,6 +141,7 @@ export function restoreState(raw){
         if(!item||typeof item.exerciseId!=='string'||typeof item.name!=='string'||typeof item.description!=='string'||!Array.isArray(item.body)||!item.body.every(x=>typeof x==='string')||typeof item.sets!=='string'||typeof item.reps!=='string'||typeof item.cover!=='string'||!validCover(item.cover)||!['pending','done','skipped'].includes(item.status)||(item.weight!==null&&!goodWeight(item.weight)))return null;
       }
     }
+    addLibraryExercises(s.exercises);
     return s;
   }catch{return null;}
 }

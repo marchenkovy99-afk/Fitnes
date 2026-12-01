@@ -150,3 +150,27 @@ test('legacy prescriptions with leading zero sets still restore and sync',()=>{
  const s=model.initialState();model.saveExercise(s,{name:'Ноги',body:[],description:'',cover:'',sets:'03',reps:'12'},'A');
  const restored=model.restoreState(JSON.stringify(s));assert.ok(restored);assert.equal(restored.plans.A.items.at(-1).sets,'03');
 });
+
+test('the library update adds missing exercises to an existing backup without changing training plans or creating duplicates', () => {
+  const legacy = model.initialState();
+  const newIds = ['hip-adduction', 'rope-pushdown', 'bulgarian-split-squat', 'back-extension'];
+  for (const id of newIds) delete legacy.exercises[id];
+  const customId = model.saveExercise(legacy, {
+    name: 'Гиперэкстензия',
+    body: ['Спина'],
+    description: 'Мои заметки',
+    sets: '3',
+    reps: '8'
+  }, 'B');
+  model.setWeight(legacy, '2026-10-19', 'B', customId, '5');
+  model.completeWorkout(legacy, '2026-10-19', 'B');
+
+  const restored = model.restoreState(JSON.stringify(legacy));
+  for (const id of newIds.slice(0, 3)) assert.equal(restored.exercises[id].id, id);
+  assert.equal(restored.exercises['back-extension'], undefined);
+  assert.equal(restored.exercises[customId].description, 'Мои заметки');
+  assert.deepEqual(restored.plans, legacy.plans);
+  assert.deepEqual(restored.history, legacy.history);
+  assert.deepEqual(restored.weights, legacy.weights);
+  assert.deepEqual(model.restoreState(JSON.stringify(restored)), restored);
+});
